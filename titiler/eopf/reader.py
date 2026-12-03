@@ -346,17 +346,16 @@ def get_multiscale_level(
 def _arrange_dims(da: xarray.DataArray) -> xarray.DataArray:
     """Arrange coordinates and time dimensions."""
     if "x" not in da.dims and "y" not in da.dims:
+        dims = da.attrs.get("spatial:dimensions")
+        y_dims = ["lat", "latitude", "LAT", "LATITUDE", "Lat", "rows"]
+        x_dims = ["lon", "longitude", "LON", "LONGITUDE", "Lon", "columns"]
+        if dims and len(dims) == 2:
+            y_dims = [dims[0]] + y_dims
+            x_dims = [dims[1]] + x_dims
+
         try:
-            latitude_var_name = next(
-                name
-                for name in ["lat", "latitude", "LAT", "LATITUDE", "Lat", "rows"]
-                if name in da.dims
-            )
-            longitude_var_name = next(
-                name
-                for name in ["lon", "longitude", "LON", "LONGITUDE", "Lon", "columns"]
-                if name in da.dims
-            )
+            latitude_var_name = next(name for name in y_dims if name in da.dims)
+            longitude_var_name = next(name for name in x_dims if name in da.dims)
         except StopIteration as e:
             raise ValueError(f"Couldn't find X/Y dimensions in {da.name}") from e
 
