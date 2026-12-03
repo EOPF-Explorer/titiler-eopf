@@ -349,12 +349,12 @@ def _arrange_dims(da: xarray.DataArray) -> xarray.DataArray:
         try:
             latitude_var_name = next(
                 name
-                for name in ["lat", "latitude", "LAT", "LATITUDE", "Lat"]
+                for name in ["lat", "latitude", "LAT", "LATITUDE", "Lat", "rows"]
                 if name in da.dims
             )
             longitude_var_name = next(
                 name
-                for name in ["lon", "longitude", "LON", "LONGITUDE", "Lon"]
+                for name in ["lon", "longitude", "LON", "LONGITUDE", "Lon", "columns"]
                 if name in da.dims
             )
         except StopIteration as e:
@@ -1021,7 +1021,16 @@ class GeoZarrReader(BaseReader):
 
             _write_spatial(da.attrs["zarr_conventions"])
             _write_proj(da.attrs["zarr_conventions"])
-            da.attrs["proj:code"] = dataset_crs.to_epsg()
+            # Forward proj attributes from the level group (or the multiscale group)
+            proj_attrs = (
+                tree[scale].attrs
+                if _has_proj(tree[scale].attrs.get("zarr_conventions", []))
+                else tree.attrs
+            )
+            for key in ["proj:code", "proj:wkt2", "proj:projjson"]:
+                if key not in da.attrs and key in proj_attrs:
+                    da.attrs[key] = proj_attrs[key]
+
             da.attrs["spatial:dimensions"] = spatial_dims
             if dataset_transform:
                 da.attrs["spatial:transform"] = dataset_transform
