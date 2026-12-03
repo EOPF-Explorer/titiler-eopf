@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795706100965,
+  "lastUpdate": 1796303157894,
   "repoUrl": "https://github.com/EOPF-Explorer/titiler-eopf",
   "entries": {
     "titiler-eopf Benchmarks": [
@@ -3224,6 +3224,58 @@ window.BENCHMARK_DATA = {
             "unit": "iter/sec",
             "range": "stddev: 0.05137933404070038",
             "extra": "mean: 392.61096184000036 msec\nrounds: 50"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "emmanuel.mathot@gmail.com",
+            "name": "Emmanuel Mathot",
+            "username": "emmanuelmathot"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "db1a4b02771cde73a1ecbf4da12caf64849fa7ef",
+          "message": "Merge pull request #254 from EOPF-Explorer/fix/sentinel-3-support\n\nfix: add support for rows/columns dimensions",
+          "timestamp": "2026-12-03T14:01:52+01:00",
+          "tree_id": "ea388d41da2e7fb48edd15207368bc366370a66d",
+          "url": "https://github.com/EOPF-Explorer/titiler-eopf/commit/db1a4b02771cde73a1ecbf4da12caf64849fa7ef"
+        },
+        "date": 1796303157457,
+        "tool": "pytest",
+        "benches": [
+          {
+            "name": "GeoZarrReader-Open",
+            "value": 48.3636574368279,
+            "unit": "iter/sec",
+            "range": "stddev: 0.01380440527352116",
+            "extra": "mean: 20.67668271999878 msec\nrounds: 50"
+          },
+          {
+            "name": "GeoZarrReader-Info",
+            "value": 46.62099694940814,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0010430298429482078",
+            "extra": "mean: 21.44956275999789 msec\nrounds: 50"
+          },
+          {
+            "name": "GeoZarrReader-Preview",
+            "value": 2.5391200126849887,
+            "unit": "iter/sec",
+            "range": "stddev: 0.02193024897140489",
+            "extra": "mean: 393.83723298000064 msec\nrounds: 50"
+          },
+          {
+            "name": "GeoZarrReader-Tile",
+            "value": 2.3703063102121464,
+            "unit": "iter/sec",
+            "range": "stddev: 0.04218743498581539",
+            "extra": "mean: 421.88640164000503 msec\nrounds: 50"
           }
         ]
       }
