@@ -10,6 +10,7 @@ from titiler.eopf.reader import (
     GeoZarrReader,
     InvalidGeoZarrStore,
     MissingVariables,
+    _arrange_dims,
     _select_item_time,
     buffer_grid,
 )
@@ -897,3 +898,106 @@ def test_array(geozarr_dataset):
             input=f"{geozarr_dataset}/measurements/reflectance/r10m/b02"
         ):
             pass
+
+
+def test_s3_olci_sensor_grid(s3_olci_dataset):
+    """Sentinel-3 OLCI on the sensor grid: `rows`/`columns` dimensions, CRS without EPSG code."""
+    variable = "/measurements:oa08_radiance"
+    with GeoZarrReader(s3_olci_dataset) as src:
+        assert len(src.variables) == 21
+        assert variable in src.variables
+
+        # The spatial dimensions are renamed and the CRS is forwarded as WKT2
+        da = src._get_variable("/measurements", "oa08_radiance")
+        assert da.dims == ("y", "x")
+        assert da.shape == (256, 305)
+        assert "proj:wkt2" in da.attrs
+        assert da.attrs.get("proj:code") is None
+
+        info = src.info(variables=[variable])
+        assert list(info) == [variable]
+        assert info[variable].width == 305
+        assert info[variable].height == 256
+
+        # Egypt: Lake Nasser
+        img = src.tile(37, 27, 6, variables=[variable])
+        assert img.array.shape == (1, 256, 256)
+        assert not img.array.mask.all()
+
+        img = src.preview(variables=[variable], max_size=64)
+        assert img.array.shape[0] == 1
+        assert max(img.array.shape[1:]) <= 64
+        assert not img.array.mask.all()
+
+    # The multiscale group as input: the dataset CRS has no EPSG code
+    with GeoZarrReader(f"{s3_olci_dataset}/measurements") as src:
+        assert "oa08_radiance" in src.variables
+        assert src.crs.to_epsg() is None
+        img = src.tile(37, 27, 6, variables=["oa08_radiance"])
+        assert img.array.shape == (1, 256, 256)
+        assert not img.array.mask.all()
+
+
+def test_s3_olci_proj_from_multiscale_group(s3_olci_dataset, tmp_path):
+    """The CRS comes from the multiscale group when the levels don't declare `proj`."""
+    import shutil
+
+    import zarr
+
+    path = str(tmp_path / "s3_olci_no_level_proj.zarr")
+    shutil.copytree(s3_olci_dataset, path)
+    measurements = zarr.open_group(path, path="measurements", mode="r+")
+    expected = measurements.attrs["proj:wkt2"]
+    for level in ("r0", "r1", "r2", "r3"):
+        attrs = dict(measurements[level].attrs)
+        attrs["zarr_conventions"] = [
+            c for c in attrs["zarr_conventions"] if c["name"] != "proj"
+        ]
+        attrs.pop("proj:wkt2")
+        measurements[level].attrs.clear()
+        measurements[level].attrs.update(attrs)
+    zarr.consolidate_metadata(path)
+
+    with GeoZarrReader(path) as src:
+        da = src._get_variable("/measurements", "oa08_radiance")
+        assert da.attrs["proj:wkt2"] == expected
+        img = src.tile(37, 27, 6, variables=["/measurements:oa08_radiance"])
+        assert img.array.shape == (1, 256, 256)
+
+
+@pytest.mark.parametrize(
+    "dims,attrs",
+    [
+        # dimension names of the sensor grid
+        (("rows", "columns"), {}),
+        (("lat", "lon"), {}),
+        # any names, given by the `spatial` convention
+        (("northing", "easting"), {"spatial:dimensions": ["northing", "easting"]}),
+    ],
+)
+def test_arrange_dims(dims, attrs):
+    """Y/X dimensions are found by name or from `spatial:dimensions`."""
+    da = xarray.DataArray(numpy.zeros((2, 3)), dims=dims, attrs=attrs, name="var")
+    out = _arrange_dims(da)
+    assert out.dims == ("y", "x")
+    assert out.shape == (2, 3)
+
+
+def test_arrange_dims_spatial_dimensions_order():
+    """`spatial:dimensions` gives the Y dimension first, whatever the order in the array."""
+    da = xarray.DataArray(
+        numpy.zeros((2, 3)),
+        dims=("across", "along"),
+        attrs={"spatial:dimensions": ["along", "across"]},
+        name="var",
+    )
+    out = _arrange_dims(da)
+    assert out.dims == ("y", "x")
+    assert out.shape == (3, 2)
+
+
+def test_arrange_dims_unknown():
+    """Unknown dimension names raise an error."""
+    da = xarray.DataArray(numpy.zeros((2, 3)), dims=("foo", "bar"), name="var")
+    with pytest.raises(ValueError, match="Couldn't find X/Y dimensions in var"):
+        _arrange_dims(da)
