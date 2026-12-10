@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796303157894,
+  "lastUpdate": 1796931602806,
   "repoUrl": "https://github.com/EOPF-Explorer/titiler-eopf",
   "entries": {
     "titiler-eopf Benchmarks": [
@@ -3276,6 +3276,58 @@ window.BENCHMARK_DATA = {
             "unit": "iter/sec",
             "range": "stddev: 0.04218743498581539",
             "extra": "mean: 421.88640164000503 msec\nrounds: 50"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "vincent.sarago@gmail.com",
+            "name": "Vincent Sarago",
+            "username": "vincentsarago"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9bbf85d7a0d8298388033146aeb195d46c34e193",
+          "message": "Merge pull request #257 from EOPF-Explorer/fix/remove-orjson\n\nfix: remove orjson",
+          "timestamp": "2026-12-10T20:36:45+01:00",
+          "tree_id": "0ae3eb21defd8d48fa3c0cce7766a16549a6af53",
+          "url": "https://github.com/EOPF-Explorer/titiler-eopf/commit/9bbf85d7a0d8298388033146aeb195d46c34e193"
+        },
+        "date": 1796931602100,
+        "tool": "pytest",
+        "benches": [
+          {
+            "name": "GeoZarrReader-Open",
+            "value": 52.13528533055138,
+            "unit": "iter/sec",
+            "range": "stddev: 0.011426770752278985",
+            "extra": "mean: 19.180867500000005 msec\nrounds: 50"
+          },
+          {
+            "name": "GeoZarrReader-Info",
+            "value": 52.40500388501409,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0012462804598914047",
+            "extra": "mean: 19.082147235294137 msec\nrounds: 51"
+          },
+          {
+            "name": "GeoZarrReader-Preview",
+            "value": 2.5663073923588935,
+            "unit": "iter/sec",
+            "range": "stddev: 0.02247280464470795",
+            "extra": "mean: 389.6649337399998 msec\nrounds: 50"
+          },
+          {
+            "name": "GeoZarrReader-Tile",
+            "value": 2.532260645217283,
+            "unit": "iter/sec",
+            "range": "stddev: 0.036676466979623665",
+            "extra": "mean: 394.90405614000053 msec\nrounds: 50"
           }
         ]
       }
