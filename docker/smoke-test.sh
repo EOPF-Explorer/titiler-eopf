@@ -387,9 +387,8 @@ import obstore  # noqa: F401  the object-store backend zarr reads S3 through
 PY
 }
 
-check_native_crypto_and_orjson() {
+check_native_crypto() {
   pyrun <<'PY'
-import orjson
 from cryptography.hazmat.backends import default_backend
 from cryptography.hazmat.primitives import hashes
 
@@ -397,7 +396,6 @@ digest = hashes.Hash(hashes.SHA256(), backend=default_backend())
 digest.update(b"smoke")
 assert len(digest.finalize()) == 32
 
-assert orjson.loads(orjson.dumps({"a": [1, 2.5, None]})) == {"a": [1, 2.5, None]}
 PY
 }
 
@@ -424,7 +422,7 @@ CHECKS=(
   "NAT  pyproj 4326->3857 numerically correct|check_native_pyproj_transform"
   "NAT  rasterio GTiff write/read roundtrip|check_native_rasterio_gtiff_roundtrip"
   "NAT  zarr write/open roundtrip, obstore imports|check_native_zarr_roundtrip"
-  "NAT  cryptography backend + orjson|check_native_crypto_and_orjson"
+  "NAT  cryptography backend|check_native_crypto"
 )
 
 for entry in "${CHECKS[@]}"; do

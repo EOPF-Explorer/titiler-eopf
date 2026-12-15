@@ -15,6 +15,7 @@ from starlette.testclient import TestClient
 
 from .create_multiscale_fixture import (
     create_geozarr_fixture,
+    create_s3_olci_fixture,
     create_zarr_with_scale_offset,
 )
 
@@ -110,6 +111,24 @@ def geozarr_stac_array(geozarr_dataset) -> pystac.Item:
     template = env.get_template("item_array.json")
     rendered = template.render(store_url=f"file://{geozarr_dataset}")
     return pystac.Item.from_dict(json.loads(rendered))
+
+
+@pytest.fixture(scope="session")
+def s3_olci() -> Generator[tuple[str, str], Any, Any]:
+    """Create a reduced Sentinel-3 OLCI L1 EFR GeoZarr fixture (measurements only)."""
+    collection_dir = os.path.join(FIXTURES_DIRECTORY, "eopf_s3")
+    item = "S3B_OL_1_EFR____20261120T075213_20261120T075513_20261121T084519_0179_127_092_2520_ESA_O_NT_004"
+    create_s3_olci_fixture(os.path.join(collection_dir, f"{item}.zarr"))
+    yield ("eopf_s3", item)
+    if os.path.exists(collection_dir):
+        shutil.rmtree(collection_dir)
+
+
+@pytest.fixture
+def s3_olci_dataset(s3_olci) -> str:
+    """Sentinel-3 OLCI GeoZarr dataset path."""
+    collection, item = s3_olci
+    return os.path.join(FIXTURES_DIRECTORY, collection, f"{item}.zarr")
 
 
 @pytest.fixture

@@ -625,5 +625,370 @@ def create_zarr_with_scale_offset(path: str) -> None:
     zarr.consolidate_metadata(root.store)
 
 
+S3_OLCI_SPATIAL_CONVENTION = {
+    "uuid": "689b58e2-cf7b-45e0-9fff-9cfc0883d6b4",
+    "schema_url": "https://raw.githubusercontent.com/zarr-conventions/spatial/refs/tags/v0.1/schema.json",
+    "spec_url": "https://github.com/zarr-conventions/spatial/blob/v0.1/README.md",
+    "name": "spatial",
+    "description": "Spatial coordinate information",
+}
+S3_OLCI_PROJ_CONVENTION = {
+    "uuid": "f17cb550-5864-4468-aeb7-f3180cfb622f",
+    "schema_url": "https://raw.githubusercontent.com/zarr-conventions/proj/refs/tags/v0.1/schema.json",
+    "spec_url": "https://github.com/zarr-conventions/proj/blob/v0.1/README.md",
+    "name": "proj",
+    "description": "Coordinate reference system information for geospatial data",
+}
+S3_OLCI_MULTISCALES_CONVENTION = {
+    "uuid": "d35379db-88df-4056-af3a-620245f8e347",
+    "schema_url": "https://raw.githubusercontent.com/zarr-conventions/multiscales/refs/tags/v0.1/schema.json",
+    "spec_url": "https://github.com/zarr-conventions/multiscales/blob/v0.1/README.md",
+    "name": "multiscales",
+    "description": "Multiscale layout of zarr datasets",
+}
+# Rotated-pole sensor grid CRS of the original S3B OLCI L1 EFR product
+S3_OLCI_WKT2 = 'GEOGCRS["unnamed",BASEGEOGCRS["unknown",DATUM["World Geodetic System 1984",ELLIPSOID["WGS 84",6378137,298.257223563,LENGTHUNIT["metre",1]],ID["EPSG",6326]],PRIMEM["Greenwich",0,ANGLEUNIT["degree",0.0174532925199433],ID["EPSG",8901]]],DERIVINGCONVERSION["unknown",METHOD["PROJ ob_tran o_proj=longlat"],PARAMETER["o_lon_p",64.390283936,ANGLEUNIT["degree",0.0174532925199433,ID["EPSG",9122]]],PARAMETER["o_lat_p",14.054149158,ANGLEUNIT["degree",0.0174532925199433,ID["EPSG",9122]]],PARAMETER["lon_0",-237.019757713,ANGLEUNIT["degree",0.0174532925199433,ID["EPSG",9122]]]],CS[ellipsoidal,2],AXIS["longitude",east,ORDER[1],ANGLEUNIT["degree",0.0174532925199433,ID["EPSG",9122]]],AXIS["latitude",north,ORDER[2],ANGLEUNIT["degree",0.0174532925199433,ID["EPSG",9122]]]]'
+# Full resolution (r0) affine of the original product (4091 x 4865 pixels)
+S3_OLCI_TRANSFORM = [
+    3.5985169334394056e-05,
+    -0.002663659185778917,
+    4.170103242722308,
+    -0.0024242720356719926,
+    -4.4262647877262896e-05,
+    12.163940844632686,
+]
+S3_OLCI_SHAPE = (4091, 4865)
+S3_OLCI_SCALE_FACTORS = [
+    0.013634907081723213,
+    0.011490973643958569,
+    0.012588496319949627,
+    0.011396283283829689,
+    0.012233924120664597,
+    0.010038239881396294,
+    0.01056649163365364,
+    0.008974685333669186,
+    0.009690877981483936,
+    0.008986380882561207,
+    0.008361034095287323,
+    0.007491027936339378,
+    0.007861301302909851,
+    0.007529641035944223,
+    0.00788309145718813,
+    0.007152478210628033,
+    0.006055756937712431,
+    0.0060341269709169865,
+    0.0055409627966582775,
+    0.005095385946333408,
+    0.004291551187634468,
+]
+
+
+def create_s3_olci_fixture(path: str, reduction: int = 16) -> str:  # noqa: C901
+    """Create a reduced replica of a Sentinel-3 OLCI L1 EFR GeoZarr product (measurements only).
+
+    Mirrors the structure and metadata of
+    `S3B_OL_1_EFR____20261120T075213_20261120T075513_20261121T084519_0179_127_092_2520_ESA_O_NT_004.zarr`:
+    a `measurements` group with a 4-level multiscales layout (r0..r3) on a rotated-pole
+    sensor grid (non north-up affine), 21 `oaXX_radiance` bands, latitude/longitude/altitude
+    2D coordinates, a per-row `time_stamp` and an `orphans` group.
+
+    The r0 grid is `reduction` times coarser than the original while covering the same extent.
+    Radiance values are synthetic but consistent across levels, and the top-left corner
+    (first 1/16th of rows and columns) is set to the fill value (65535).
+    """
+    from pyproj import Transformer
+
+    if os.path.exists(path):
+        shutil.rmtree(path)
+
+    rng = np.random.default_rng(42)
+    compressor = BloscCodec(cname="zstd", clevel=3, shuffle="shuffle", blocksize=0)
+
+    a, b, c, d, e, f = S3_OLCI_TRANSFORM
+    r0_shape = (
+        math.ceil(S3_OLCI_SHAPE[0] / reduction),
+        math.ceil(S3_OLCI_SHAPE[1] / reduction),
+    )
+    levels = []
+    for i in range(4):
+        res = reduction * 2**i
+        shape = (r0_shape[0] // 2**i, r0_shape[1] // 2**i)
+        transform = [a * res, b * res, c, d * res, e * res, f]
+        levels.append((f"r{i}", shape, transform))
+
+    def bbox(shape, transform):
+        ta, tb, tc, td, te, tf = transform
+        rows, cols = shape
+        xs = [tc + ta * col + tb * row for row in (0, rows) for col in (0, cols)]
+        ys = [tf + td * col + te * row for row in (0, rows) for col in (0, cols)]
+        return [min(xs), min(ys), max(xs), max(ys)]
+
+    to_wgs84 = Transformer.from_crs(S3_OLCI_WKT2, "EPSG:4326", always_xy=True)
+
+    _, r0_shp, r0_transform = levels[0]
+    root = zarr.open_group(
+        path,
+        mode="w",
+        zarr_format=3,
+        attributes={
+            "zarr_conventions": [S3_OLCI_SPATIAL_CONVENTION, S3_OLCI_PROJ_CONVENTION],
+            "spatial:bbox": [
+                25.12703460142894,
+                18.345372000001934,
+                40.73953615559529,
+                31.645721082071642,
+            ],
+            "proj:code": "EPSG:4326",
+        },
+    )
+
+    spatial_attrs = {
+        "spatial:dimensions": ["rows", "columns"],
+        "spatial:registration": "pixel",
+        "spatial:bbox": bbox(r0_shp, r0_transform),
+    }
+    measurements = root.create_group(
+        "measurements",
+        attributes={
+            "multiscales": {
+                "layout": [
+                    {
+                        "asset": name,
+                        **(
+                            {
+                                "derived_from": levels[i - 1][0],
+                                "transform": {
+                                    "scale": [2, 2],
+                                    "translation": [0.0, 0.0],
+                                },
+                            }
+                            if i
+                            else {}
+                        ),
+                        "spatial:transform": transform,
+                        "spatial:shape": list(shape),
+                    }
+                    for i, (name, shape, transform) in enumerate(levels)
+                ],
+                "resampling_method": "average",
+            },
+            "zarr_conventions": [
+                S3_OLCI_MULTISCALES_CONVENTION,
+                S3_OLCI_SPATIAL_CONVENTION,
+                S3_OLCI_PROJ_CONVENTION,
+            ],
+            **spatial_attrs,
+            "proj:wkt2": S3_OLCI_WKT2,
+            "sensor_grid_crs": {
+                "model": "rotated-pole",
+                "reference_surface": "ellipsoid",
+                "fit_rmse_pixels": 0.538,
+                "fit_max_pixels": 2.361,
+            },
+        },
+    )
+
+    start = np.datetime64("2026-11-20T07:52:13", "ns").astype("int64")
+    end = np.datetime64("2026-11-20T07:55:13", "ns").astype("int64")
+
+    for name, shape, transform in levels:
+        rows, cols = shape
+        chunks = (min(128, rows), min(128, cols))
+        group = measurements.create_group(
+            name,
+            attributes={
+                "coordinates": "altitude time_stamp",
+                **spatial_attrs,
+                "spatial:bbox": bbox(shape, transform),
+                "spatial:transform": transform,
+                "spatial:shape": list(shape),
+                "zarr_conventions": [
+                    S3_OLCI_SPATIAL_CONVENTION,
+                    S3_OLCI_PROJ_CONVENTION,
+                ],
+                "proj:wkt2": S3_OLCI_WKT2,
+            },
+        )
+
+        # Normalized pixel-center coordinates, shared by all levels
+        v, u = np.meshgrid(
+            (np.arange(rows) + 0.5) / rows,
+            (np.arange(cols) + 0.5) / cols,
+            indexing="ij",
+        )
+        nodata = (v < 1 / 16) & (u < 1 / 16)
+
+        for band, scale in enumerate(S3_OLCI_SCALE_FACTORS, start=1):
+            radiance = (
+                40 + 60 * u + 30 * v + 10 * np.sin(6 * u + band / 3) * np.cos(4 * v)
+            ) * (1 - band / 40)
+            data = np.clip(np.round(radiance / scale), 0, 65534).astype("uint16")
+            data[nodata] = 65535
+            group.create_array(
+                f"oa{band:02d}_radiance",
+                data=data,
+                chunks=chunks,
+                fill_value=65535,
+                compressors=compressor,
+                dimension_names=["rows", "columns"],
+                attributes={
+                    "coordinates": "latitude longitude",
+                    "long_name": f"TOA radiance for OLCI acquisition band {band:02d}",
+                    "standard_name": "toa_upwelling_spectral_radiance",
+                    "units": "mW.m-2.sr-1.nm-1",
+                    "valid_min": 0,
+                    "valid_max": 65534,
+                    "scale_factor": scale,
+                    "add_offset": 0.0,
+                    "short_name": f"oa{band:02d}_radiance",
+                    "_FillValue": 65535,
+                },
+            )
+
+        ta, tb, tc, td, te, tf = transform
+        col_idx, row_idx = np.meshgrid(
+            np.arange(cols) + 0.5, np.arange(rows) + 0.5, indexing="xy"
+        )
+        lon, lat = to_wgs84.transform(
+            tc + ta * col_idx + tb * row_idx,
+            tf + td * col_idx + te * row_idx,
+        )
+        for coord, values, standard_name, units, valid in [
+            ("latitude", lat, "latitude", "degrees_north", 90000000),
+            ("longitude", lon, "longitude", "degrees_east", 180000000),
+        ]:
+            group.create_array(
+                coord,
+                data=np.round(values * 1e6).astype("int32"),
+                chunks=chunks,
+                fill_value=0,
+                compressors=compressor,
+                dimension_names=["rows", "columns"],
+                attributes={
+                    "long_name": f"DEM corrected {coord}",
+                    "standard_name": standard_name,
+                    "units": units,
+                    "valid_min": -valid,
+                    "valid_max": valid,
+                    "fill_value": -2147483648,
+                    "scale_factor": 1e-06,
+                    "dtype": "<i4",
+                },
+            )
+
+        group.create_array(
+            "altitude",
+            data=(200 + 300 * u * v + rng.normal(0, 5, shape)).astype("int16"),
+            chunks=chunks,
+            fill_value=0,
+            compressors=compressor,
+            dimension_names=["rows", "columns"],
+            attributes={
+                "long_name": "DEM corrected altitude",
+                "standard_name": "altitude",
+                "units": "m",
+                "valid_min": -1000,
+                "valid_max": 9000,
+                "fill_value": -32768,
+                "dtype": "<i2",
+            },
+        )
+
+        group.create_array(
+            "time_stamp",
+            data=np.linspace(start, end, rows).astype("int64"),
+            chunks=(chunks[0],),
+            fill_value=0,
+            compressors=compressor,
+            dimension_names=["rows"],
+            attributes={
+                "long_name": "elapsed time since 01 Jan 2000 00:00:00 as time stamp for each row",
+                "standard_name": "time",
+                "fill_value": -1,
+                "units": "nanoseconds since 1970-01-01",
+                "calendar": "proleptic_gregorian",
+            },
+        )
+
+    # Orphans: pixels removed from the instrument grid, (rows, removed_pixels) arrays
+    rows = r0_shp[0]
+    removed = 8
+    orphans = measurements.create_group(
+        "orphans", attributes={"coordinates": "altitude"}
+    )
+    orphans.create_array(
+        "removed_pixels",
+        data=np.arange(removed, dtype="int64"),
+        fill_value=0,
+        compressors=None,
+        dimension_names=["removed_pixels"],
+        attributes={"long_name": "maximum removed pixels per line", "dtype": "<i8"},
+    )
+    orphan_chunks = (min(128, rows), removed)
+    for band, scale in enumerate(S3_OLCI_SCALE_FACTORS, start=1):
+        orphans.create_array(
+            f"oa{band:02d}_radiance",
+            data=rng.integers(3000, 9000, (rows, removed)).astype("uint16"),
+            chunks=orphan_chunks,
+            fill_value=65535,
+            compressors=compressor,
+            dimension_names=["rows", "removed_pixels"],
+            attributes={
+                "coordinates": "latitude longitude",
+                "long_name": f"radiance in removed pixels for OLCI acquisition band {band:02d}",
+                "standard_name": "toa_upwelling_spectral_radiance",
+                "units": "mW.m-2.sr-1.nm-1",
+                "valid_min": 0,
+                "valid_max": 65534,
+                "scale_factor": scale,
+                "add_offset": 0.0,
+                "short_name": f"oa{band:02d}_radiance_orphans",
+                "_FillValue": 65535,
+            },
+        )
+    for coord, low, high, standard_name, units, valid in [
+        ("latitude", 18_000_000, 32_000_000, "latitude", "degrees_north", 90000000),
+        ("longitude", 25_000_000, 41_000_000, "longitude", "degrees_east", 180000000),
+    ]:
+        orphans.create_array(
+            coord,
+            data=rng.integers(low, high, (rows, removed)).astype("int32"),
+            chunks=orphan_chunks,
+            fill_value=0,
+            compressors=compressor,
+            dimension_names=["rows", "removed_pixels"],
+            attributes={
+                "long_name": f"DEM corrected {coord} for removed pixels",
+                "standard_name": standard_name,
+                "units": units,
+                "valid_min": -valid,
+                "valid_max": valid,
+                "fill_value": -2147483648,
+                "scale_factor": 1e-06,
+                "dtype": "<i4",
+            },
+        )
+    orphans.create_array(
+        "altitude",
+        data=rng.integers(0, 500, (rows, removed)).astype("int16"),
+        chunks=orphan_chunks,
+        fill_value=0,
+        compressors=compressor,
+        dimension_names=["rows", "removed_pixels"],
+        attributes={
+            "long_name": "altitude above reference ellipsoid for removed pixels",
+            "standard_name": "altitude",
+            "units": "m",
+            "valid_min": -1000,
+            "valid_max": 9000,
+            "fill_value": -32768,
+            "dtype": "<i2",
+        },
+    )
+
+    zarr.consolidate_metadata(path)
+    return path
+
+
 if __name__ == "__main__":
     create_geozarr_fixture("tests/fixtures/eopf_geozarr/optimized_pyramid.zarr")
