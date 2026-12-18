@@ -3073,7 +3073,7 @@ requires-dist = [
     { name = "starlette-cramjam", specifier = ">=0.4,<1.0" },
     { name = "titiler-core", specifier = ">=2.4.1,<3.0" },
     { name = "titiler-extensions", specifier = ">=2.4.1,<3.0" },
-    { name = "titiler-openeo", extras = ["oidc"], marker = "extra == 'openeo'", specifier = ">=0.20.0,<0.21" },
+    { name = "titiler-openeo", extras = ["oidc"], marker = "extra == 'openeo'", specifier = ">=0.20.0,<0.23" },
     { name = "titiler-stacapi", specifier = ">=2.2.0,<3.0" },
     { name = "titiler-xarray", specifier = ">=2.4.1,<3.0" },
     { name = "uvicorn", extras = ["standard"], marker = "extra == 'server'" },
@@ -3101,7 +3101,7 @@ dev = [
     { name = "pytest-asyncio" },
     { name = "pytest-cov" },
     { name = "sqlalchemy", specifier = ">=2.0.0" },
-    { name = "titiler-openeo", extras = ["oidc"], specifier = ">=0.20.0,<0.21" },
+    { name = "titiler-openeo", extras = ["oidc"], specifier = ">=0.20.0,<0.23" },
 ]
 performance = [{ name = "pytest-benchmark" }]
 
@@ -3131,7 +3131,7 @@ wheels = [
 
 [[package]]
 name = "titiler-openeo"
-version = "0.20.0"
+version = "0.22.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "defusedxml" },
@@ -3143,9 +3143,9 @@ dependencies = [
     { name = "starlette-cramjam" },
     { name = "titiler-core" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/74/70/6a5bac14e03410f3d376c61b64eb9ab42fb6f049de60b9426897e798c0e2/titiler_openeo-0.20.0.tar.gz", hash = "sha256:2248d4ccb48d0b6ed23f6e088f451e8e203b8ecf972f0f78887cd1578f45824b", size = 353579, upload-time = "2026-11-02T20:28:44.214Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/63/73/a274a1df6bb75f415627996f48ef7e59f9e65cac0f105c56445cc373709a/titiler_openeo-0.22.0.tar.gz", hash = "sha256:f83af19f8352a2a884c51ae88db4c9f19fde26583d571a5d5853197e9735152e", size = 396313, upload-time = "2026-12-07T20:45:12.047Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/1a/01/d14cc97a72b763476090c9944e5f818457b250a3a52e136c9104f9199ed7/titiler_openeo-0.20.0-py3-none-any.whl", hash = "sha256:582ca84d4db030e18f0df48fa11725042be781a3e1e57fa7067148141efb00a9", size = 451786, upload-time = "2026-11-02T20:28:42.217Z" },
+    { url = "https://files.pythonhosted.org/packages/bf/3e/82102bda75a45ec2deb5385bb5a94170601f967681c5f65831fbd30ccf23/titiler_openeo-0.22.0-py3-none-any.whl", hash = "sha256:af3b13ebf84561b5a6313361e8183a90bb2f9b103110ee79cb2cbb90907d4dc3", size = 504900, upload-time = "2026-12-07T20:45:10.217Z" },
 ]
 
 [package.optional-dependencies]
