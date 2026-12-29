@@ -714,6 +714,49 @@ def test_sel_datetime_happy_path(geozarr_3d_dataset):
         assert "time" not in da.dims
 
 
+@pytest.mark.filterwarnings("error:no explicit representation of timezones")
+@pytest.mark.parametrize(
+    "value",
+    [
+        "1641081600000000000",  # nanoseconds since the epoch
+        "nearest::1641081600000000001",
+        "2022-01-02T00:00:00.000000000Z",
+    ],
+)
+def test_sel_datetime_epoch_ns_and_utc(geozarr_3d_dataset, value):
+    """Epoch nanoseconds and a trailing `Z` select the right time slice."""
+    with GeoZarrReader(geozarr_3d_dataset) as src:
+        da = src._get_variable(
+            "/measurements/reflectance", "b02", sel=[f"time={value}"]
+        )
+        assert _time_of(da) == "2022-01-02"
+
+
+def test_sel_datetime_year(geozarr_3d_dataset):
+    """Four digits are a year, not nanoseconds."""
+    with GeoZarrReader(geozarr_3d_dataset) as src:
+        da = src._get_variable("/measurements/reflectance", "b02", sel=["time=2022"])
+        assert _time_of(da) == "2022-01-01"
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "20220102",  # compact date
+        "1641081600",  # seconds since the epoch
+        "1641081600000000",  # microseconds since the epoch
+        "100000000000000000000",  # doesn't fit in 64 bits
+    ],
+)
+def test_sel_datetime_bad_digits(geozarr_3d_dataset, value):
+    """Digits that are neither a year nor epoch nanoseconds are a bad request."""
+    with GeoZarrReader(geozarr_3d_dataset) as src:
+        with pytest.raises(BadRequestError):
+            src._get_variable(
+                "/measurements/reflectance", "b02", sel=[f"time=nearest::{value}"]
+            )
+
+
 def test_sel_on_int64_axis_raises_bad_request(geozarr_3d_dataset):
     """A datetime `sel` against a (stale) int64 time axis degrades to 4xx, not 500."""
 
