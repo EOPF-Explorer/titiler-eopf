@@ -84,6 +84,22 @@ class InvalidGeoZarrStore(RioTilerError):
 ITEM_TIME_TOLERANCE = numpy.timedelta64(1, "h")
 
 
+def _parse_datetime(value: str) -> numpy.datetime64:
+    """Cast a `sel` value for a datetime axis.
+
+    numpy reads any digit string as a year. Up to 4 digits are a year here too, and
+    18 or more are nanoseconds since the epoch (any date after March 1973). Between
+    the two, the value could be a compact date or an epoch in another unit.
+    """
+    if re.fullmatch(r"-?\d{5,}", value):
+        if len(value.removeprefix("-")) < 18:
+            raise ValueError(f"Ambiguous datetime: {value}")
+        return numpy.datetime64(int(value), "ns")
+
+    # numpy warns about a timezone and then reads `Z` as UTC
+    return numpy.datetime64(value.removesuffix("Z"))
+
+
 def _select_item_time(da: xarray.DataArray, item_datetime: str) -> xarray.DataArray:
     """The time slice of `da` nearest to `item_datetime`.
 
@@ -1091,8 +1107,11 @@ class GeoZarrReader(BaseReader):
             # cast string to dtype of the dimension
             if da[dimension].dtype != "O":
                 try:
-                    values = [da[dimension].dtype.type(v) for v in values]
-                except (ValueError, TypeError) as exc:
+                    if da[dimension].dtype.kind == "M":
+                        values = [_parse_datetime(v) for v in values]
+                    else:
+                        values = [da[dimension].dtype.type(v) for v in values]
+                except (ValueError, TypeError, OverflowError) as exc:
                     # e.g. a datetime `sel` against a stale int64 axis:
                     # degrade to 4xx instead of escaping as a 500.
                     raise BadRequestError(
